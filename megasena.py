@@ -1,10 +1,13 @@
 """Jogos da Mega-Sena com números aleatórios de verdade.
 
-A aleatoriedade vem do random.org, que gera números a partir de ruído
-atmosférico captado por rádio. Não é pseudoaleatório: não existe semente.
+Fonte padrão (sistema): o gerador do kernel, via módulo secrets, alimentado
+por entropia de hardware (RDSEED/RDRAND, tempo de interrupções). Funciona offline.
+
+Fonte random.org: ruído atmosférico captado por rádio. Precisa de internet.
 """
 
 import argparse
+import secrets
 import sys
 import urllib.error
 import urllib.request
@@ -36,7 +39,14 @@ def cota_restante() -> int:
     return int(_get("https://www.random.org/quota/?format=plain").strip())
 
 
-def sequencia() -> list[int]:
+def sequencia_sistema() -> list[int]:
+    """Uma permutação de 1 a 60 com o gerador de entropia do sistema."""
+    numeros = list(range(MENOR, MAIOR + 1))
+    secrets.SystemRandom().shuffle(numeros)
+    return numeros
+
+
+def sequencia_random_org() -> list[int]:
     """Uma permutação verdadeiramente aleatória de 1 a 60."""
     url = (
         "https://www.random.org/sequences/"
@@ -48,7 +58,7 @@ def sequencia() -> list[int]:
     return numeros
 
 
-def jogo(dezenas: int, fonte=sequencia) -> list[int]:
+def jogo(dezenas: int, fonte=sequencia_sistema) -> list[int]:
     if not DEZENAS_MIN <= dezenas <= DEZENAS_MAX:
         raise ValueError(f"dezenas deve estar entre {DEZENAS_MIN} e {DEZENAS_MAX}")
     return sorted(fonte()[:dezenas])
@@ -61,6 +71,10 @@ def main(argv: list[str] | None = None) -> int:
         "-d", "--dezenas", type=int, default=DEZENAS_MIN,
         help=f"dezenas por jogo, de {DEZENAS_MIN} a {DEZENAS_MAX} (padrão {DEZENAS_MIN})",
     )
+    p.add_argument(
+        "-f", "--fonte", choices=["sistema", "random.org"], default="sistema",
+        help="sistema: offline, entropia do kernel (padrão); random.org: ruído atmosférico, online",
+    )
     args = p.parse_args(argv)
     if args.jogos < 1:
         p.error("jogos deve ser pelo menos 1")
@@ -68,10 +82,14 @@ def main(argv: list[str] | None = None) -> int:
         p.error(f"dezenas deve estar entre {DEZENAS_MIN} e {DEZENAS_MAX}")
 
     try:
-        if cota_restante() <= 0:
-            raise ErroRandomOrg("cota diária do random.org esgotada para este IP; tente amanhã")
+        if args.fonte == "random.org":
+            if cota_restante() <= 0:
+                raise ErroRandomOrg("cota diária do random.org esgotada para este IP; tente amanhã")
+            fonte = sequencia_random_org
+        else:
+            fonte = sequencia_sistema
         for _ in range(args.jogos):
-            print(" ".join(f"{n:02d}" for n in jogo(args.dezenas)))
+            print(" ".join(f"{n:02d}" for n in jogo(args.dezenas, fonte=fonte)))
     except ErroRandomOrg as e:
         print(f"erro: {e}", file=sys.stderr)
         return 1
