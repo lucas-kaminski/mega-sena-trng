@@ -1,0 +1,11 @@
+[project]
+name = "mega-sena-trng"
+version = "0.1.0"
+description = "Jogos da Mega-Sena com números aleatórios de verdade (random.org)"
+requires-python = ">=3.10"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
